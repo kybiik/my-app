@@ -1,19 +1,39 @@
-# TaskFlow REST API
+# TaskFlow D1 CRUD API
 
-У `taskflow-api` виконайте `npm install` і `npm run dev`. Із кореня TaskFlow можна використати вже встановлений Wrangler командою `npx wrangler dev --config taskflow-api/wrangler.jsonc`. Worker слухає `127.0.0.1:8787`.
+## Локальний запуск
 
-У корені TaskFlow запустіть `npm install` і `npm run dev -- --port 5173 --strictPort`. У консолі Chrome на сторінці TaskFlow виконайте `const api = await import('/src/services/taskflowApi.js')`, а потім `await api.getHealth()`. Змінна `VITE_TASKFLOW_API_URL` задає базову адресу клієнта. Методи приймають `timeoutMs` із типовим значенням 5000 мс.
+З кореня TaskFlow встановіть залежності за допомогою `npm ci`, далі застосуйте міграцію й запустіть обидва процеси:
 
-| Метод | Шлях | Результат 200 |
+```sh
+npx wrangler d1 migrations apply taskflow-db --config taskflow-api/wrangler.jsonc --local
+npx wrangler dev --config taskflow-api/wrangler.jsonc --var D1_LOCAL:true
+npm run dev -- --host localhost --port 5173 --strictPort
+```
+
+На `http://localhost:5173` відкрийте «Серверні дані». Якщо на Windows використовується IPv6 loopback, додайте `--ip ::1` до `wrangler dev` і задайте `--host ::1` для Vite. У браузері можна використовувати `localhost`. `VITE_API_URL` у `.env.local` перевизначає адресу API, наприклад `http://localhost:8787`.
+
+## API
+
+| Метод | Маршрут | Результат |
 | --- | --- | --- |
-| GET | `/api/health` | `{"status":"ok","service":"taskflow-api"}` |
-| GET | `/api/tasks` | `data` і `total` до пагінації. Фільтри `status`, `priority`, `q`, невід’ємні цілі `limit`, `offset` |
-| GET | `/api/tasks/1` | Об’єкт `data` із `id: 1` |
-| GET | `/api/stats` | `{"total":3,"byStatus":{"todo":1,"progress":1,"done":1}}` |
-| POST | `/api/tasks/validate` | `valid: true`, `normalized` і повідомлення |
+| GET | `/api/health` | 200, стан D1 та наявність схеми |
+| GET | `/api/projects`, `/api/tasks` | 200, список у `data` |
+| GET | `/api/projects/:id`, `/api/tasks/:id` | 200, об’єкт у `data` |
+| POST | `/api/projects`, `/api/tasks` | 201, створений запис з UUID |
+| PUT | `/api/projects/:id`, `/api/tasks/:id` | 200, повністю оновлений запис |
+| DELETE | `/api/projects/:id`, `/api/tasks/:id` | 204, порожнє тіло |
+| GET | `/api/statistics` | 200, загальна кількість і розподіл за статусами |
 
-POST приймає `Content-Type: application/json`, наприклад `{"title":" Перевірити API ","priority":"high"}`. У `normalized` назва стає `"Перевірити API"`, опис є порожнім, статус `todo`, пріоритет `high`. Назва має від 1 до 120 символів, опис до 500. Статуси `todo`, `progress`, `done`. Пріоритети `low`, `medium`, `high`.
+Список завдань підтримує `status`, `q`, `limit` від 1 до 100 та `offset` від 0 до 10000. Наприклад, `/api/tasks?status=done&q=D1&limit=10`. `POST` та `PUT` приймають `Content-Type: application/json`. Наприклад, `{"title":"Перевірити D1","status":"todo","priority":"high","projectId":null}`. Помилки повертаються як `{"error":"..."}`. Категорії статусу D1: `todo`, `in_progress`, `done`. `ON DELETE SET NULL` від’єднує завдання від видаленого проєкту. Маршрути `/api/tasks/validate` і `/api/stats` з КП 2.12 працюють із демонстраційним контрактом.
 
-Коди помилок: `400` для некоректного JSON або значення, яке не є об’єктом, `404` для невідомого маршруту або ID, `405` для методу поза `Allow`, `422` для помилок полів або фільтрів. JSON-відповіді мають `Cache-Control: no-store`. `OPTIONS` повертає `204` для дозволеного origin і `403` для стороннього. Дозволені `http://localhost:5173` та `http://127.0.0.1:5173`.
+## Хмарний запуск
 
-Дані демонстраційні. POST перевіряє введення без запису в масив, Pinia чи IndexedDB. `total` завжди показує кількість після фільтрації й до `limit`/`offset`.
+Застосуйте SQL із `migrations/0001_initial.sql` у новій D1, зв’яжіть її з `DB` через `wrangler.jsonc` і розгорніть `npx wrangler deploy --config taskflow-api/wrangler.jsonc`. Cloudflare Builds використовує цю команду для `taskflow-api`. Приватний ключ залишається у власника і не входить до Git, frontend чи архіву.
+
+Cloudflare приймає до маршрутів D1 лише `Authorization: Bearer` з чинним підписом P-256. Він перевіряє термін і призначення токена з публічним ключем `D1_DEMO_PUBLIC_KEY`. Власник може створити токен на 1 годину:
+
+```sh
+node taskflow-api/scripts/demo-token.mjs token tmp/kp213/demo-private.pem
+```
+
+Токен вводиться на сторінці «Серверні дані». Форма тримає його в пам’яті до виходу або перезавантаження сторінки. Інші користувачі можуть перевірити `/api/health`. Опрацьовується один спільний навчальний набір даних.

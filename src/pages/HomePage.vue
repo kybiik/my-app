@@ -47,6 +47,7 @@ function clearSelection() {
   <f7-page name="home" class="tf3-page">
     <f7-navbar title="TaskFlow">
       <f7-nav-right>
+        <f7-link href="/server-data/">Серверні дані</f7-link>
         <f7-link href="/about/">
           Про застосунок
         </f7-link>

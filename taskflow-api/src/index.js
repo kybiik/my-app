@@ -1,3 +1,5 @@
+import { handleD1 } from './d1-api.js'
+
 const tasks = [
   { id: 1, title: 'Підготувати макет інтерфейсу', description: 'Перевірити компоненти Framework7', status: 'done', priority: 'medium' },
   { id: 2, title: 'Реалізувати Kanban-дошку', description: 'Налаштувати колонки за статусами', status: 'progress', priority: 'high' },
@@ -27,37 +29,13 @@ function validateTask(payload) {
   return { normalized: { title, description, status, priority }, fields }
 }
 
-function listTasks(params, json) {
-  const status = params.get('status')
-  const priority = params.get('priority')
-  const search = (params.get('q') ?? '').trim().toLowerCase()
-  const fields = {}
-  if (status && !statuses.includes(status)) fields.status = 'Невідомий статус фільтра.'
-  if (priority && !priorities.includes(priority)) fields.priority = 'Невідомий пріоритет фільтра.'
-
-  const page = { offset: 0, limit: tasks.length }
-  for (const name of ['offset', 'limit']) {
-    const value = params.get(name)
-    if (value === null) continue
-    if (!/^\d+$/.test(value) || !Number.isSafeInteger(Number(value))) {
-      fields[name] = 'Очікується ціле невід’ємне число.'
-    } else {
-      page[name] = Number(value)
-    }
-  }
-  if (Object.keys(fields).length) return json({ error: 'Validation Error', fields }, 422)
-
-  const matches = tasks.filter((task) =>
-    (!status || task.status === status) && (!priority || task.priority === priority) &&
-    (!search || `${task.title} ${task.description}`.toLowerCase().includes(search)),
-  )
-  return json({ data: matches.slice(page.offset, page.offset + page.limit), total: matches.length })
-}
-
 export default {
-  async fetch(request) {
-    const { pathname, searchParams } = new URL(request.url)
-    const path = pathname.replace(/\/+$/, '') || '/'
+  async fetch(request, env) {
+    const url = new URL(request.url)
+    const path = url.pathname.replace(/\/+$/, '') || '/'
+    if (path !== '/api/tasks/validate' && path !== '/api/stats') {
+      return handleD1(request, env, url)
+    }
     const origin = request.headers.get('Origin')
     const cors = {
       Vary: 'Origin',
@@ -81,29 +59,19 @@ export default {
       return new Response(null, { status: origin && !allowedOrigins.has(origin) ? 403 : 204, headers: cors })
     }
 
-    const taskRoute = path.match(/^\/api\/tasks\/(\d+)$/)
     const allowedMethod = path === '/api/tasks/validate' ? 'POST' : 'GET'
-    const knownPath = ['/api/health', '/api/tasks', '/api/stats', '/api/tasks/validate'].includes(path) || taskRoute
-    if (!knownPath) return json({ error: 'Not Found', message: 'Маршрут не знайдено.' }, 404)
     if (request.method !== allowedMethod) {
       return json({ error: 'Method Not Allowed', message: 'HTTP-метод не підтримується.' }, 405, {
         Allow: `${allowedMethod}, OPTIONS`,
       })
     }
 
-    if (path === '/api/health') return json({ status: 'ok', service: 'taskflow-api' })
-    if (path === '/api/tasks') return listTasks(searchParams, json)
     if (path === '/api/stats') {
       const byStatus = Object.fromEntries(statuses.map((status) => [
         status, tasks.filter((task) => task.status === status).length,
       ]))
       return json({ total: tasks.length, byStatus })
     }
-    if (taskRoute) {
-      const task = tasks.find(({ id }) => id === Number(taskRoute[1]))
-      return task ? json({ data: task }) : json({ error: 'Not Found', message: 'Завдання не знайдено.' }, 404)
-    }
-
     let payload
     try {
       payload = await request.json()
