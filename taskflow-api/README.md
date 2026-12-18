@@ -1,39 +1,46 @@
-# TaskFlow D1 CRUD API
+# TaskFlow API - КП 2.14
 
-## Локальний запуск
+## Запуск
 
-З кореня TaskFlow встановіть залежності за допомогою `npm ci`, далі застосуйте міграцію й запустіть обидва процеси:
+З кореня репозиторію встановіть залежності, застосуйте міграції до локальної D1 і запустіть Worker та Vite в окремих терміналах.
 
 ```sh
+npm ci
 npx wrangler d1 migrations apply taskflow-db --config taskflow-api/wrangler.jsonc --local
-npx wrangler dev --config taskflow-api/wrangler.jsonc --var D1_LOCAL:true
-npm run dev -- --host localhost --port 5173 --strictPort
+npx wrangler dev --config taskflow-api/wrangler.jsonc
+npm run dev
 ```
 
-На `http://localhost:5173` відкрийте «Серверні дані». Якщо на Windows використовується IPv6 loopback, додайте `--ip ::1` до `wrangler dev` і задайте `--host ::1` для Vite. У браузері можна використовувати `localhost`. `VITE_API_URL` у `.env.local` перевизначає адресу API, наприклад `http://localhost:8787`.
+Відкрийте http://localhost:5173. Для перевірки API в окремій локальній базі виконайте `node taskflow-api/scripts/check-auth.mjs`. Скрипт створює два навчальні акаунти з випадковими паролями, перевіряє CRUD, власника та завершення сесії. У термінал потрапляють лише результати перевірок.
 
-## API
+## Контракт
 
-| Метод | Маршрут | Результат |
+| Метод | Маршрут | Успішна відповідь |
 | --- | --- | --- |
-| GET | `/api/health` | 200, стан D1 та наявність схеми |
-| GET | `/api/projects`, `/api/tasks` | 200, список у `data` |
-| GET | `/api/projects/:id`, `/api/tasks/:id` | 200, об’єкт у `data` |
-| POST | `/api/projects`, `/api/tasks` | 201, створений запис з UUID |
-| PUT | `/api/projects/:id`, `/api/tasks/:id` | 200, повністю оновлений запис |
-| DELETE | `/api/projects/:id`, `/api/tasks/:id` | 204, порожнє тіло |
-| GET | `/api/statistics` | 200, загальна кількість і розподіл за статусами |
+| GET | /api/health | 200, стан схеми D1 |
+| POST | /api/auth/register | 201, token, user, expiresAt |
+| POST | /api/auth/login | 200, token, user, expiresAt |
+| GET | /api/auth/me | 200, id, email, expiresAt |
+| POST | /api/auth/logout | 200, ok |
+| GET | /api/tasks, /api/projects | 200, масив власних записів |
+| GET | /api/tasks/:id, /api/projects/:id | 200, власний запис |
+| POST | /api/tasks, /api/projects | 201, створений запис |
+| PUT | /api/tasks/:id, /api/projects/:id | 200, оновлений запис |
+| DELETE | /api/tasks/:id, /api/projects/:id | 200, ok |
+| GET | /api/statistics | 200, статистика власних завдань |
 
-Список завдань підтримує `status`, `q`, `limit` від 1 до 100 та `offset` від 0 до 10000. Наприклад, `/api/tasks?status=done&q=D1&limit=10`. `POST` та `PUT` приймають `Content-Type: application/json`. Наприклад, `{"title":"Перевірити D1","status":"todo","priority":"high","projectId":null}`. Помилки повертаються як `{"error":"..."}`. Категорії статусу D1: `todo`, `in_progress`, `done`. `ON DELETE SET NULL` від’єднує завдання від видаленого проєкту. Маршрути `/api/tasks/validate` і `/api/stats` з КП 2.12 працюють із демонстраційним контрактом.
+Захищені запити приймають Authorization: Bearer <token>. Сесія діє 8 годин. Паролі (12-128 символів) перевіряються scrypt із випадковою сіллю, D1 зберігає SHA-256 токена. Реєстрація і вхід обмежені за IP та хешем email. SQL використовує owner_id із перевіреної сесії. Непорожній проєкт повертає 409, чужий запис і чужий projectId - 404.
 
-## Хмарний запуск
+Попередня оболонка в AppBeforeAuth.vue, локальні Pinia/IndexedDB і Kanban збережені для наступної інтеграції. Поточна оболонка використовує приватні серверні дані. API виключено з кешування Service Worker.
 
-Застосуйте SQL із `migrations/0001_initial.sql` у новій D1, зв’яжіть її з `DB` через `wrangler.jsonc` і розгорніть `npx wrangler deploy --config taskflow-api/wrangler.jsonc`. Cloudflare Builds використовує цю команду для `taskflow-api`. Приватний ключ залишається у власника і не входить до Git, frontend чи архіву.
+## Розгортання
 
-Cloudflare приймає до маршрутів D1 лише `Authorization: Bearer` з чинним підписом P-256. Він перевіряє термін і призначення токена з публічним ключем `D1_DEMO_PUBLIC_KEY`. Власник може створити токен на 1 годину:
+У наявній хмарній D1, де вже створено projects і tasks, необхідно застосувати лише SQL міграції 0002_auth.sql. Існуючі записи збережуться з owner_id = NULL. Для нового середовища застосуйте обидві міграції. Розгортайте API раніше за frontend. Frontend обслуговує статичні ресурси та передає /api через service binding API до taskflow-api. Обидва Worker налаштовані на GitHub Builds.
 
 ```sh
-node taskflow-api/scripts/demo-token.mjs token tmp/kp213/demo-private.pem
+npx wrangler deploy --config taskflow-api/wrangler.jsonc
+npm run build
+npx wrangler deploy
 ```
 
-Токен вводиться на сторінці «Серверні дані». Форма тримає його в пам’яті до виходу або перезавантаження сторінки. Інші користувачі можуть перевірити `/api/health`. Опрацьовується один спільний навчальний набір даних.
+Для хмарної автентифікації потрібен CPU, достатній для scrypt з N=16384, r=8, p=5. На безкоштовному тарифі можливе перевищення CPU-ліміту. Для навчання використовуйте вигадані email та паролі.

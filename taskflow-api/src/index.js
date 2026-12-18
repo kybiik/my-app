@@ -1,88 +1,57 @@
-import { handleD1 } from './d1-api.js'
+import { HttpError, json } from './http.js'
+import { authRoute, currentUser } from './auth.js'
+import { resourceRoute } from './resources.js'
 
-const tasks = [
-  { id: 1, title: 'Підготувати макет інтерфейсу', description: 'Перевірити компоненти Framework7', status: 'done', priority: 'medium' },
-  { id: 2, title: 'Реалізувати Kanban-дошку', description: 'Налаштувати колонки за статусами', status: 'progress', priority: 'high' },
-  { id: 3, title: 'Перевірити роботу офлайн', description: 'Протестувати дані в IndexedDB', status: 'todo', priority: 'low' },
-]
-
-const statuses = ['todo', 'progress', 'done']
-const priorities = ['low', 'medium', 'high']
-const allowedOrigins = new Set(['http://localhost:5173', 'http://127.0.0.1:5173'])
-
-function validateTask(payload) {
-  const title = typeof payload.title === 'string' ? payload.title.trim() : ''
-  const description = typeof payload.description === 'string' ? payload.description.trim() : ''
-  const status = payload.status ?? 'todo'
-  const priority = payload.priority ?? 'medium'
-  const fields = {}
-
-  if (!title || title.length > 120) fields.title = 'Назва повинна містити від 1 до 120 символів.'
-  if (payload.description != null && typeof payload.description !== 'string') {
-    fields.description = 'Опис має бути рядком.'
-  } else if (description.length > 500) {
-    fields.description = 'Опис не може перевищувати 500 символів.'
-  }
-  if (!statuses.includes(status)) fields.status = 'Недопустимий статус завдання.'
-  if (!priorities.includes(priority)) fields.priority = 'Недопустимий пріоритет завдання.'
-
-  return { normalized: { title, description, status, priority }, fields }
-}
+const origins = new Set([
+  'https://taskflow-demo.vadimchubar-bin.workers.dev',
+  'http://localhost:5173', 'http://127.0.0.1:5173', 'http://[::1]:5173',
+  'http://localhost:5174', 'http://127.0.0.1:5174', 'http://[::1]:5174',
+])
 
 export default {
   async fetch(request, env) {
-    const url = new URL(request.url)
-    const path = url.pathname.replace(/\/+$/, '') || '/'
-    if (path !== '/api/tasks/validate' && path !== '/api/stats') {
-      return handleD1(request, env, url)
-    }
     const origin = request.headers.get('Origin')
     const cors = {
       Vary: 'Origin',
-      'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-      'Access-Control-Allow-Headers': 'Content-Type',
+      'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
+      'Access-Control-Allow-Headers': 'Content-Type, Authorization',
       'Access-Control-Max-Age': '600',
     }
-    if (allowedOrigins.has(origin)) cors['Access-Control-Allow-Origin'] = origin
-
-    const json = (data, status = 200, extra = {}) => new Response(JSON.stringify(data), {
-      status,
-      headers: {
-        ...cors,
-        ...extra,
-        'Content-Type': 'application/json; charset=utf-8',
-        'Cache-Control': 'no-store',
-      },
-    })
-
-    if (request.method === 'OPTIONS') {
-      return new Response(null, { status: origin && !allowedOrigins.has(origin) ? 403 : 204, headers: cors })
-    }
-
-    const allowedMethod = path === '/api/tasks/validate' ? 'POST' : 'GET'
-    if (request.method !== allowedMethod) {
-      return json({ error: 'Method Not Allowed', message: 'HTTP-метод не підтримується.' }, 405, {
-        Allow: `${allowedMethod}, OPTIONS`,
-      })
-    }
-
-    if (path === '/api/stats') {
-      const byStatus = Object.fromEntries(statuses.map((status) => [
-        status, tasks.filter((task) => task.status === status).length,
-      ]))
-      return json({ total: tasks.length, byStatus })
-    }
-    let payload
+    if (origin && !origins.has(origin)) return json({ error: 'Недозволене джерело запиту.' }, 403)
+    if (origin) cors['Access-Control-Allow-Origin'] = origin
+    if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors })
+    let response
     try {
-      payload = await request.json()
-    } catch {
-      return json({ error: 'Bad Request', message: 'Некоректний JSON.' }, 400)
+      const url = new URL(request.url)
+      const path = url.pathname.replace(/\/+$/, '')
+      if (path === '/api/health' && request.method === 'GET') {
+        await env.DB.batch([
+          env.DB.prepare('SELECT owner_id FROM projects LIMIT 1'),
+          env.DB.prepare('SELECT owner_id FROM tasks LIMIT 1'),
+          env.DB.prepare('SELECT id FROM users LIMIT 1'),
+          env.DB.prepare('SELECT user_id FROM sessions LIMIT 1'),
+          env.DB.prepare('SELECT key FROM auth_attempts LIMIT 1'),
+        ])
+        response = json({ ok: true, status: 'ok', database: 'connected', service: 'taskflow-api' })
+      } else if (path.startsWith('/api/auth/')) {
+        response = await authRoute(request, env.DB, path)
+      } else if (/^\/api\/(tasks|projects|statistics)(?:\/|$)/.test(path)) {
+        const user = await currentUser(request, env.DB)
+        response = await resourceRoute(request, env.DB, url, user.id)
+      } else {
+        response = json({ error: 'Маршрут не знайдено.' }, 404)
+      }
+    } catch (error) {
+      if (error instanceof HttpError) response = json({ error: error.message }, error.status, error.headers)
+      else if (error.message.includes('Project is not empty')) response = json({ error: 'Спочатку видаліть або перемістіть завдання проєкту.' }, 409)
+      else if (error.message.includes('Project not found') || error.message.includes('FOREIGN KEY constraint failed')) response = json({ error: 'Проєкт не знайдено.' }, 404)
+      else {
+        console.error('Request failed', error.name)
+        response = json({ error: 'Внутрішня помилка сервера.' }, 500)
+      }
     }
-    if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
-      return json({ error: 'Bad Request', message: 'Очікується JSON-об’єкт.' }, 400)
-    }
-    const { fields, normalized } = validateTask(payload)
-    if (Object.keys(fields).length) return json({ error: 'Validation Error', fields }, 422)
-    return json({ valid: true, normalized, message: 'Дані перевірено без збереження.' })
+    const headers = new Headers(response.headers)
+    for (const [name, value] of Object.entries(cors)) headers.set(name, value)
+    return new Response(response.body, { status: response.status, headers })
   },
 }

@@ -1,9 +1,13 @@
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "taskflow-demo",
+  "main": "worker-frontend.js",
   "compatibility_date": "2026-10-16",
   "assets": {
     "directory": "./dist",
-    "not_found_handling": "single-page-application"
-  }
+    "not_found_handling": "single-page-application",
+    "binding": "ASSETS",
+    "run_worker_first": ["/api", "/api/*"]
+  },
+  "services": [{ "binding": "API", "service": "taskflow-api" }]
 }

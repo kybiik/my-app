@@ -2,8 +2,8 @@
   "name": "taskflow-api",
   "main": "src/index.js",
   "compatibility_date": "2026-10-26",
+  "compatibility_flags": ["nodejs_compat"],
   "dev": { "ip": "127.0.0.1", "port": 8787 },
-  "vars": { "D1_DEMO_PUBLIC_KEY": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAESZDMJoD41U8x8E40T7vv4S6VjE9hGXlHg1Yh6ec9Y5qm_pPqJmYRi-MUs9IpQ59L0Zahyk7cveiYrd33bSP22Q" },
   "d1_databases": [
     {
       "binding": "DB",

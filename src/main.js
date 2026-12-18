@@ -11,7 +11,6 @@ import 'framework7-icons/css/framework7-icons.css';
 import './css/app.css';
 
 import App from './App.vue';
-import { initializePersistence } from './services/persistence.js';
 
 Framework7.use(Framework7Vue);
 
@@ -22,9 +21,4 @@ app.use(pinia);
 
 registerComponents(app);
 
-async function bootstrap() {
-  await initializePersistence(pinia);
-  app.mount('#app');
-}
-
-void bootstrap();
+app.mount('#app');
