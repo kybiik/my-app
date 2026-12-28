@@ -17,7 +17,7 @@ const projectId = ref(null)
 const error = ref('')
 const busy = ref(false)
 const loaded = ref(false)
-const statusLabels = { todo: 'Нове', in_progress: 'У процесі', done: 'Виконано' }
+const statusLabels = { todo: 'Нове', in_progress: 'У роботі', done: 'Виконано' }
 const priorityLabels = { low: 'Низький', medium: 'Середній', high: 'Високий' }
 const completed = computed(() => tasks.value.filter(row => row.status === 'done').length)
 

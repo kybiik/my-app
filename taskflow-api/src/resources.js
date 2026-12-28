@@ -83,5 +83,11 @@ export async function resourceRoute(request, db, url, owner) {
   const row = await db.prepare(`UPDATE ${table} SET ${assignments}, updatedAt = ? WHERE id = ? AND owner_id = ? RETURNING *`)
     .bind(...v, now, id, owner).first()
   if (!row) throw new HttpError(404, 'Запис не знайдено.')
+  // RETURNING in SQLite runs before the AFTER UPDATE trigger.
+  if (table === 'tasks') {
+    const fresh = await db.prepare('SELECT * FROM tasks WHERE id = ? AND owner_id = ?').bind(id, owner).first()
+    if (!fresh) throw new HttpError(404, 'Запис не знайдено.')
+    return json(fresh)
+  }
   return json(row)
 }

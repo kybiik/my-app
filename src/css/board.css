@@ -1,0 +1,35 @@
+.secure-page .board-nav { margin-bottom: 25px; }
+.board-nav button { font-size: 14px; }
+.board-nav .signout { margin-left: auto; color: #ccd8ea; }
+.board .workspace-title { margin: 30px 0 24px; }
+.sync-tools, .issue, .lane-title, .version { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.sync-tools { color: #d5dfef; font-size: 14px; }
+.connection { display: flex; align-items: center; gap: 8px; color: #87e6bb; }
+.connection::before, .lane-title h2::before { content: ""; display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: currentColor; }
+.disconnected { color: #ffcb82; }
+.issue { justify-content: space-between; margin-bottom: 16px; line-height: 1.7; overflow-wrap: anywhere; }
+.lanes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.lane { min-height: 340px; padding: 16px; }
+.lane-title { justify-content: space-between; padding-bottom: 15px; border-bottom: 1px solid #30435e; }
+.lane-title h2 { display: flex; align-items: center; gap: 9px; font-size: 17px; }
+.lane-title h2::before { background: #83acff; }
+[data-lane=in_progress] h2::before { background: #f6bc60; }
+[data-lane=done] h2::before { background: #75dfb1; }
+.lane .lane-empty { color: #9aabc4; text-align: center; padding: 40px 0; font-size: 14px; }
+.board-card { margin-top: 16px; padding: 16px; background: #101c30; border: 1px solid #354965; border-radius: 10px; overflow-wrap: anywhere; }
+.board-card h3 { font-size: 17px; line-height: 1.4; }
+.version { justify-content: space-between; margin: 14px 0 18px; font-size: 13px; color: #b6c7e2; }
+.board-card label { display: grid; gap: 7px; font-size: 13px; color: #bdcce2; }
+.board-card select { padding: 10px; width: 100%; min-height: 42px; font-size: 15px; color: #f3f7ff; background: #1c2e4a; border: 1px solid #496181; border-radius: 7px; }
+.board-card select:disabled { opacity: .75; }
+.board .board-foot { font-size: 13px; margin-top: 18px; }
+@media(max-width: 850px) {
+  .lanes { grid-template-columns: 1fr; }
+  .lane { min-height: 0; }
+  .lane .lane-empty { padding: 5px 0; }
+  .board-nav { flex-wrap: wrap; }
+  .workspace-tabs.board-nav button { min-width: auto; padding: 10px 8px; font-size: 13px; }
+  .board .workspace-title { margin: 16px 0; }
+  .sync-tools { gap: 10px; }
+  .sync-tools button { width: 100%; }
+}

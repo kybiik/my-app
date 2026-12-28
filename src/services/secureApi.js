@@ -5,8 +5,7 @@ export const session = {
   clear: () => sessionStorage.removeItem(key),
 }
 
-export async function api(path, method = 'GET', data) {
-  const token = session.get()
+export async function api(path, method = 'GET', data, token = session.get()) {
   const response = await fetch(`/api${path}`, {
     method,
     cache: 'no-store',

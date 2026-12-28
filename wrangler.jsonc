@@ -2,12 +2,25 @@
   "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "taskflow-demo",
   "main": "worker-frontend.js",
-  "compatibility_date": "2026-10-16",
+  "compatibility_date": "2026-10-26",
   "assets": {
     "directory": "./dist",
     "not_found_handling": "single-page-application",
     "binding": "ASSETS",
-    "run_worker_first": ["/api", "/api/*"]
+    "run_worker_first": [
+      "/api",
+      "/api/*"
+    ]
   },
-  "services": [{ "binding": "API", "service": "taskflow-api" }]
+  "compatibility_flags": [
+    "nodejs_compat"
+  ],
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "taskflow-db",
+      "database_id": "d754994b-ddc9-459b-906a-b4988398a579",
+      "migrations_dir": "taskflow-api/migrations"
+    }
+  ]
 }

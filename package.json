@@ -6,6 +6,8 @@
   "scripts": {
     "test": "node --test",
     "dev": "vite",
+    "local": "wrangler dev --ip 127.0.0.1 --port 8787",
+    "test:status": "node taskflow-api/scripts/check-status.mjs",
     "build": "vite build",
     "preview": "vite preview"
   },

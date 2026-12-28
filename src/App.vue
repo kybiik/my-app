@@ -2,18 +2,26 @@
 import { onMounted, onUnmounted, ref, watch } from 'vue'
 import { useAuthStore } from './store/auth.js'
 import AuthPage from './pages/AuthPage.vue'
+import KanbanPage from './pages/KanbanPage.vue'
 import SecureWorkspace from './pages/SecureWorkspace.vue'
 import './css/secure.css'
 
 const auth = useAuthStore()
 const error = ref('')
+const board = ref(true)
+const logoutError = ref('')
+async function logout() {
+  try { await auth.logout() }
+  catch { logoutError.value = 'Для завершення сесії потрібна мережа.' }
+}
 let timer
 const unauthorized = () => auth.reset('Сесію завершено. Увійдіть повторно.')
 async function restore() {
   error.value = ''
   try { await auth.restore() }
-  catch (e) { error.value = e.message }
+  catch (e) { error.value = 'Для перевірки сесії потрібна мережа. Перевірте з’єднання.' }
 }
+watch(() => auth.user?.id, () => { board.value = true; logoutError.value = '' })
 watch(() => auth.expiresAt, expiresAt => {
   clearTimeout(timer)
   if (expiresAt) timer = setTimeout(unauthorized, Math.max(0, expiresAt * 1000 - Date.now()))
@@ -42,7 +50,16 @@ onUnmounted(() => {
             <p role="alert">{{ error }}</p>
             <button class="primary-button" @click="restore">Повторити</button>
           </div>
-          <SecureWorkspace v-else-if="auth.authenticated" :key="auth.user.id" />
+          <template v-else-if="auth.authenticated">
+            <nav class="secure-tabs workspace-tabs board-nav" aria-label="Розділи TaskFlow">
+              <button :class="{selected: board}" @click="board = true">Дошка</button>
+              <button :class="{selected: !board}" @click="board = false">Завдання і проєкти</button>
+              <button v-if="board" class="signout" @click="logout">Вийти</button>
+            </nav>
+            <p v-if="logoutError" class="form-error" role="alert">{{ logoutError }}</p>
+            <KanbanPage v-if="board" :key="auth.user.id" :owner="auth.user.id" />
+            <SecureWorkspace v-else :key="auth.user.id" />
+          </template>
           <AuthPage v-else />
         </main>
       </f7-page>
