@@ -33,7 +33,7 @@ export default {
           env.DB.prepare('SELECT user_id FROM sessions LIMIT 1'),
           env.DB.prepare('SELECT key FROM auth_attempts LIMIT 1'),
         ])
-        response = json({ ok: true, status: 'ok', database: 'connected', service: 'taskflow-api', revision: '2.15' })
+        response = json({ ok: true, status: 'ok', database: 'connected', service: 'taskflow-api', revision: '2.16' })
       } else if (path.startsWith('/api/auth/')) {
         response = await authRoute(request, env.DB, path)
       } else if (/^\/api\/(tasks|projects|statistics)(?:\/|$)/.test(path)) {

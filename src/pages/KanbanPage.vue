@@ -2,6 +2,7 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { session } from '../services/secureApi.js'
 import { readBoard, enqueue, dismiss } from '../services/boardDb.js'
+import { isStatusConflict } from '../services/statusConflict.js'
 import { syncBoard } from '../services/syncBoard.js'
 import { useAuthStore } from '../store/auth.js'
 import '../css/board.css'
@@ -14,6 +15,7 @@ const busy = ref(false)
 const error = ref('')
 const ready = ref(false)
 const board = ref({ cards: [], pending: [], confirmedAt: 0 })
+const conflictCount = computed(() => board.value.pending.filter(isStatusConflict).length)
 const problems = computed(() => board.value.pending.filter(item => item.issue))
 const cards = computed(() => board.value.cards.map(card => {
   const edit = board.value.pending.find(item => item.taskId === card.id)
@@ -92,18 +94,19 @@ onUnmounted(() => {
       <div class="sync-tools" aria-live="polite">
         <span class="connection" :class="{ disconnected: !online }">{{ online ? 'Онлайн' : 'Офлайн' }}</span>
         <span class="queue-size">У черзі: {{ board.pending.length }}</span>
+        <span class="conflict-count" :class="{ unresolved: conflictCount > 0 }">Конфліктів: {{ conflictCount }}</span>
         <button class="primary-button" :disabled="busy || !online" @click="run()">{{ busy ? 'Оновлення...' : 'Синхронізувати' }}</button>
       </div>
     </div>
     <p v-if="error" role="alert" class="form-error">{{ error }}</p>
     <div v-for="item in problems" :key="item.operationId" class="notice issue" role="alert">
       <div>
-        <strong>{{ item.issue === 409 ? 'Конфлікт 409' : 'Завдання недоступне (404)' }} · {{ item.title }}</strong>
+        <strong>{{ isStatusConflict(item) ? 'Конфлікт 409' : 'Завдання недоступне (404)' }} · {{ item.title }}</strong>
         <div>Ваш вибір: {{ columns[item.status] }}. Початкова версія: {{ item.version }}.</div>
-        <div v-if="item.issue === 409">Статус змінився на сервері. Перевірте поточну колонку картки.</div>
+        <div v-if="isStatusConflict(item)">Статус змінився на сервері. Перевірте поточну колонку картки.</div>
       </div>
       <button class="secondary-button" :disabled="busy" @click="run(() => dismiss(owner, item))">
-        {{ item.issue === 409 ? 'Прийняти стан сервера' : 'Прибрати намір' }}
+        {{ isStatusConflict(item) ? 'Прийняти стан сервера' : 'Прибрати намір' }}
       </button>
     </div>
     <p v-if="!ready" class="muted">Відкриваю дошку...</p>
@@ -119,7 +122,7 @@ onUnmounted(() => {
             <h3>{{ card.title }}</h3>
             <div class="version">
               <span>Версія {{ card.status_version }}</span>
-              <span v-if="card.edit?.issue" class="status-pill in_progress">Конфлікт</span>
+              <span v-if="card.edit?.issue" class="status-pill in_progress">{{ isStatusConflict(card.edit) ? 'Конфлікт' : 'Недоступно' }}</span>
               <span v-else-if="card.edit" class="status-pill in_progress">Очікує</span>
               <span v-else class="status-pill done">Підтверджено</span>
             </div>

@@ -14,7 +14,7 @@ export async function syncBoard(owner, token) {
         decisions.push({ edit })
       } catch (error) {
         if (![404, 409].includes(error.status)) throw error
-        decisions.push({ edit, issue: error.status })
+        decisions.push({ edit, issueStatus: error.status })
       }
     }
     // Even a successful PATCH needs a fresh list before we can clear the queue.

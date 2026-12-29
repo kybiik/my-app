@@ -23,6 +23,8 @@
 .board-card select { padding: 10px; width: 100%; min-height: 42px; font-size: 15px; color: #f3f7ff; background: #1c2e4a; border: 1px solid #496181; border-radius: 7px; }
 .board-card select:disabled { opacity: .75; }
 .board .board-foot { font-size: 13px; margin-top: 18px; }
+.conflict-count { font-variant-numeric: tabular-nums; }
+.conflict-count.unresolved { color: #ffcb82; font-weight: 700; }
 @media(max-width: 850px) {
   .lanes { grid-template-columns: 1fr; }
   .lane { min-height: 0; }

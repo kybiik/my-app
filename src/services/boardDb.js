@@ -31,12 +31,18 @@ export async function enqueue(owner, card, status) {
 }
 
 // A late response for a previous operation must never remove a newer intent.
-async function decide(store, owner, edit, issue) {
+async function decide(store, owner, edit, issueStatus) {
   const key = [owner, edit.taskId]
   const current = await store.get(key)
   if (current?.operationId !== edit.operationId) return
-  if (issue) await store.put({ ...current, issue })
-  else await store.delete(key)
+  if (issueStatus === 404 || issueStatus === 409) {
+    const issue = issueStatus === 409
+      ? 'Статус змінився на сервері. Перевірте поточну колонку картки.'
+      : 'Завдання недоступне.'
+    await store.put({ ...current, issueStatus, issue })
+  } else {
+    await store.delete(key)
+  }
 }
 
 export async function settle(owner, decisions, cards) {
@@ -45,7 +51,7 @@ export async function settle(owner, decisions, cards) {
   const store = tx.objectStore('outbox')
   await Promise.all([
     tx.objectStore('snapshots').put({ owner, cards, confirmedAt: Date.now() }),
-    ...decisions.map(({ edit, issue }) => decide(store, owner, edit, issue)),
+    ...decisions.map(({ edit, issueStatus }) => decide(store, owner, edit, issueStatus)),
     tx.done,
   ])
 }
